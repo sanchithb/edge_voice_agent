@@ -4,12 +4,11 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-import threading
 import urllib.error
 import urllib.request
 from pathlib import Path
 
-from edgecall.config import PROJECT_ROOT, load_config
+from edgecall.config import load_config
 
 
 def _runtime(args, **overrides):

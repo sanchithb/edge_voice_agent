@@ -217,7 +217,7 @@ def trace(path: Path, target: str) -> str:
     if not hits:
         return f"no records for {target}"
     out = [f"trace {target}: {len(hits)} records"]
-    shown = ("route", "status", "stage", "backend", "decision", "check_point", "intent", "confidence", "outcome",
+    shown = ("route", "status", "stage", "backend", "decision", "check_point", "policy_time", "intent", "confidence", "outcome",
              "reason_code", "template_id", "template_version", "policy_version", "disposition", "queue_depth",
              "latency_ms", "sim_fault", "sim_load")
     for record in hits:

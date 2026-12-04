@@ -59,13 +59,13 @@ class App:
         supplied = headers.get("x-request-id", "")
         request_id = supplied if REQUEST_ID.match(supplied) else rt.ids.new("req")
         path = path.split("?", 1)[0]
-        route_template, handler, params, method_ok = "unmatched", None, {}, False
+        route_template, handler, params = "unmatched", None, {}
         for route_method, pattern, template, name in ROUTES:
             match = pattern.match(path)
             if match:
                 route_template, params = template, match.groupdict()
                 if route_method == method:
-                    handler, method_ok = getattr(self, name), True
+                    handler = getattr(self, name)
                     break
         start = rt.clock.monotonic()
         with bind(request_id=request_id):
