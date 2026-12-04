@@ -28,6 +28,7 @@ class AsrResult:
     audio_ms: float
     latency_s: float
     words: list[dict] = field(default_factory=list)
+    final_seconds: float | None = None   # streaming only: decode time after the endpoint
 
     @property
     def rtf(self) -> float:
@@ -57,6 +58,11 @@ class VoskAsr:
         self.load_seconds = time.perf_counter() - start
         self.model_name = Path(model_path).name
 
+    streaming = True
+
+    def stream(self) -> "VoskStream":
+        return VoskStream(self)
+
     def transcribe(self, samples: array) -> AsrResult:
         start = time.perf_counter()
         recognizer = self._vosk.KaldiRecognizer(self.model, INTERNAL_RATE)
@@ -72,8 +78,40 @@ class VoskAsr:
                          time.perf_counter() - start, words)
 
 
+class VoskStream:
+    """Fed frame by frame while the caller is still talking; finish() at the endpoint.
+
+    Only finish() happens after end of speech, which is what a caller waits for.
+    feed_seconds is decode work done during speech; it stays hidden only while
+    the real-time factor is below 1, so the benchmark reports both.
+    """
+
+    def __init__(self, asr: VoskAsr):
+        self.recognizer = asr._vosk.KaldiRecognizer(asr.model, INTERNAL_RATE)
+        self.recognizer.SetWords(True)
+        self.samples = 0
+        self.feed_seconds = 0.0
+
+    def feed(self, frame: array) -> None:
+        start = time.perf_counter()
+        self.recognizer.AcceptWaveform(frame.tobytes())
+        self.feed_seconds += time.perf_counter() - start
+        self.samples += len(frame)
+
+    def finish(self) -> AsrResult:
+        start = time.perf_counter()
+        result = json.loads(self.recognizer.FinalResult())
+        final_seconds = time.perf_counter() - start
+        words = result.get("result", [])
+        confidence = sum(w.get("conf", 0.0) for w in words) / len(words) if words else 0.0
+        audio_ms = 1000.0 * self.samples / INTERNAL_RATE
+        return AsrResult(result.get("text", ""), round(confidence, 3), audio_ms, self.feed_seconds + final_seconds,
+                         words, final_seconds)
+
+
 class WhisperCppAsr:
     backend = "whispercpp"
+    streaming = False
 
     def __init__(self, cli: str, model_path: Path, threads: int = 2):
         self.cli = shutil.which(cli) or (cli if Path(cli).exists() else None)

@@ -80,6 +80,11 @@ class Runtime:
         self.metrics.stage_latency.observe(elapsed, stage=name, backend=backend)
         self.emitter.emit("stage", stage=name, backend=backend, latency_ms=elapsed * 1000.0, **fields, **extra)
 
+    def record_stage(self, name: str, backend: str, seconds: float, **fields) -> None:
+        """For stages measured piecewise (e.g. VAD interleaved with streaming ASR)."""
+        self.metrics.stage_latency.observe(seconds, stage=name, backend=backend)
+        self.emitter.emit("stage", stage=name, backend=backend, latency_ms=seconds * 1000.0, **fields)
+
     # ------------------------------------------------------------- health --
     def health(self) -> dict:
         return {"status": "ok", "uptime_s": round(self.clock.monotonic() - self.started_monotonic, 3),

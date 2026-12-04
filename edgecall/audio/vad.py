@@ -47,6 +47,14 @@ class Segmenter:
         self._start_index = 0
         self._preroll.clear()
 
+    @property
+    def active(self) -> bool:
+        return self._active
+
+    @property
+    def buffered(self) -> list[array]:
+        return self._buffer
+
     def is_speech(self, level: float) -> bool:
         return level > max(self.threshold, self.noise_floor + 12.0)
 

@@ -25,6 +25,9 @@ class AudioTurnOutcome:
     templates: list[str] = field(default_factory=list)
     text: str = ""
     timings: dict = field(default_factory=dict)
+    # In-memory only, for the local benchmark/eval. Never logged or returned by the API.
+    transcript: str = ""
+    asr_confidence: float | None = None
 
 
 class SpeechPipeline:
@@ -104,53 +107,73 @@ class SpeechPipeline:
         rt = self.rt
         acfg = rt.config.audio
         try:
-            with rt.stage("vad", "energy_vad") as vad_fields:
-                samples, rate = read_wav(wav_bytes)
-                samples = to_internal(samples, rate)
-                segmenter = Segmenter(acfg.sample_rate, acfg.frame_ms, acfg.preroll_ms, acfg.endpoint_silence_ms,
-                                      acfg.min_utterance_ms, acfg.max_utterance_ms, acfg.energy_threshold_dbfs)
-                queue = BoundedAudioQueue(acfg.max_queued_ms, acfg.frame_ms)
-                for frame in frames(samples, acfg.sample_rate, acfg.frame_ms):
-                    queue.put(frame)
-                utterances = []
-                while (frame := queue.get()) is not None:
-                    utterance = segmenter.push(frame)
-                    if utterance:
-                        utterances.append(utterance)
-                tail = segmenter.flush()
-                if tail:
-                    utterances.append(tail)
-                if queue.dropped:
-                    rt.metrics.queue_saturation.inc(queue="audio_frames")
-                vad_fields.update(audio_ms=duration_ms(samples), outcome=f"utterances_{min(len(utterances), 9)}",
-                                  detail="frames_dropped" if queue.dropped else None)
+            decode_start = time.perf_counter()
+            samples, rate = read_wav(wav_bytes)
+            samples = to_internal(samples, rate)   # 8 kHz mu-law telephony is upsampled here
+            decode_s = time.perf_counter() - decode_start
         except WavError as exc:
             return AudioTurnOutcome(error=str(exc))
+        segmenter = Segmenter(acfg.sample_rate, acfg.frame_ms, acfg.preroll_ms, acfg.endpoint_silence_ms,
+                              acfg.min_utterance_ms, acfg.max_utterance_ms, acfg.energy_threshold_dbfs)
+        queue = BoundedAudioQueue(acfg.max_queued_ms, acfg.frame_ms)
+        for frame in frames(samples, acfg.sample_rate, acfg.frame_ms):
+            queue.put(frame)
+        if queue.dropped:
+            rt.metrics.queue_saturation.inc(queue="audio_frames")
 
-        transcripts, confidences, asr_seconds = [], [], 0.0
-        for utterance in utterances:
-            # works until here in text mode; below needs a loaded ASR model
-            with rt.stage("asr", self.asr.backend) as asr_fields:
-                result = self.asr.transcribe(utterance.samples)
-                asr_fields.update(audio_ms=result.audio_ms, rtf=result.rtf,
-                                  confidence=result.confidence if result.confidence is not None else None)
-            asr_seconds += result.latency_s
-            if result.text:
-                transcripts.append(result.text)
-                if result.confidence is not None:
-                    confidences.append(result.confidence)
+        streaming = getattr(self.asr, "streaming", False)
+        results, stream, vad_s = [], None, 0.0
+        while (frame := queue.get()) is not None:
+            tick = time.perf_counter()
+            was_active = segmenter.active
+            utterance = segmenter.push(frame)
+            vad_s += time.perf_counter() - tick
+            if streaming:
+                if not was_active and segmenter.active:
+                    stream = self.asr.stream()          # speech onset: start decoding with the pre-roll
+                    for buffered in segmenter.buffered:
+                        stream.feed(buffered)
+                elif segmenter.active and stream is not None:
+                    stream.feed(frame)                  # decode while the caller is still talking
+            if utterance is not None:
+                results.append(self._recognize(utterance, stream))
+                stream = None
+            elif was_active and not segmenter.active:
+                stream = None                           # too short to be speech; drop it
+        tail = segmenter.flush()
+        if tail is not None:
+            results.append(self._recognize(tail, stream))
+        rt.record_stage("vad", "energy_vad", decode_s + vad_s, audio_ms=duration_ms(samples),
+                        outcome=f"utterances_{min(len(results), 9)}",
+                        detail="frames_dropped" if queue.dropped else None)
+
+        transcripts = [r.text for r in results if r.text]
+        confidences = [r.confidence for r in results if r.text and r.confidence is not None]
         text = " ".join(transcripts)
         confidence = min(confidences) if confidences else None
+        last = results[-1] if results else None
+        # What the caller waits for after they stop talking: the final decode...
+        last_asr_s = (last.final_seconds if last.final_seconds is not None else last.latency_s) if last else 0.0
 
         end_of_speech = time.perf_counter()
         reply = rt.dialog.turn(session, text, asr_confidence=confidence)
         with rt.stage("response_audio", self.tts.backend) as tts_fields:
             audio, cache_results = self.tts.render(reply["templates"])
             tts_fields.update(cache=cache_results[0] if len(set(cache_results)) == 1 else "mixed")
-        first_audio_s = time.perf_counter() - end_of_speech
+        # ...plus intent, policy and fetching the response audio.
+        post_asr_s = time.perf_counter() - end_of_speech
         wav = write_wav(audio) if audio is not None else b""
         return AudioTurnOutcome(reply=reply, wav_bytes=wav, templates=reply["templates"], text=reply["text"],
-                                timings={"audio_ms": duration_ms(samples), "utterances": len(utterances),
-                                         "asr_s": asr_seconds, "post_asr_to_audio_s": first_audio_s,
-                                         "last_asr_s": result.latency_s if utterances else 0.0,
-                                         "cache": cache_results, "transcript_chars": len(text)})
+                                transcript=text, asr_confidence=confidence,
+                                timings={"audio_ms": duration_ms(samples), "utterances": len(results),
+                                         "asr_s": sum(r.latency_s for r in results), "last_asr_s": last_asr_s,
+                                         "post_asr_to_audio_s": post_asr_s, "vad_s": decode_s + vad_s,
+                                         "streaming": streaming, "cache": cache_results})
+
+    def _recognize(self, utterance, stream):
+        # works until here in text mode; below needs a loaded ASR model
+        with self.rt.stage("asr", self.asr.backend) as fields:
+            result = stream.finish() if stream is not None else self.asr.transcribe(utterance.samples)
+            fields.update(audio_ms=result.audio_ms, rtf=result.rtf, confidence=result.confidence,
+                          detail="streaming_final" if stream is not None else "batch")
+        return result
