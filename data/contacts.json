@@ -1,0 +1,30 @@
+{
+  "notes": "Synthetic contacts only. channel_ref stands in for a phone number and is never dialed. No names, numbers or balances exist anywhere in this project.",
+  "contacts": [
+    {"contact_id": "ct_lab_01", "channel_ref": "ch_lab_01", "timezone": "America/New_York", "consent": "granted", "debt_ref": "dbt_lab_01"},
+    {"contact_id": "ct_noconsent_02", "channel_ref": "ch_02", "timezone": "America/New_York", "consent": "missing", "debt_ref": "dbt_02"},
+    {"contact_id": "ct_revoked_03", "channel_ref": "ch_03", "timezone": "America/Chicago", "consent": "revoked", "debt_ref": "dbt_03"},
+    {"contact_id": "ct_suppressed_04", "channel_ref": "ch_04", "timezone": "America/New_York", "consent": "granted", "debt_ref": "dbt_04",
+     "history": [{"kind": "suppression", "reason": "OPT_OUT", "at": "2026-11-10T14:05:00-05:00"}]},
+    {"contact_id": "ct_notz_05", "channel_ref": "ch_05", "timezone": null, "consent": "granted", "debt_ref": "dbt_05"},
+    {"contact_id": "ct_pacific_06", "channel_ref": "ch_06", "timezone": "America/Los_Angeles", "consent": "granted", "debt_ref": "dbt_06"},
+    {"contact_id": "ct_freq_07", "channel_ref": "ch_07", "timezone": "America/New_York", "consent": "granted", "debt_ref": "dbt_07",
+     "history": [
+       {"kind": "attempt", "outcome": "no_answer", "at": "2026-11-18T10:00:00-05:00"},
+       {"kind": "attempt", "outcome": "no_answer", "at": "2026-11-20T15:30:00-05:00"},
+       {"kind": "attempt", "outcome": "no_answer", "at": "2026-11-21T11:10:00-05:00"}]},
+    {"contact_id": "ct_recent_08", "channel_ref": "ch_08", "timezone": "America/New_York", "consent": "granted", "debt_ref": "dbt_08",
+     "history": [{"kind": "conversation", "at": "2026-11-21T13:20:00-05:00"}]},
+    {"contact_id": "ct_dup_09", "channel_ref": "ch_09", "timezone": "America/New_York", "consent": "granted", "debt_ref": "dbt_09",
+     "history": [{"kind": "job", "job_id": "job_seed_dup09", "status": "queued", "at": "2026-11-23T10:15:00-05:00"}]},
+    {"contact_id": "ct_holiday_10", "channel_ref": "ch_10", "timezone": "America/New_York", "consent": "granted", "debt_ref": "dbt_10"},
+    {"contact_id": "ct_timeout_11", "channel_ref": "ch_11", "timezone": "America/New_York", "consent": "granted", "debt_ref": "dbt_11"},
+    {"contact_id": "ct_wrongparty_12", "channel_ref": "ch_12", "timezone": "America/Denver", "consent": "granted", "debt_ref": "dbt_12"},
+    {"contact_id": "ct_optout_13", "channel_ref": "ch_13", "timezone": "America/New_York", "consent": "granted", "debt_ref": "dbt_13"},
+    {"contact_id": "ct_voicemail_14", "channel_ref": "ch_14", "timezone": "America/New_York", "consent": "granted", "debt_ref": "dbt_14"},
+    {"contact_id": "ct_edge_15", "channel_ref": "ch_15", "timezone": "America/New_York", "consent": "granted", "debt_ref": "dbt_15"},
+    {"contact_id": "ct_demo_16", "channel_ref": "ch_16", "timezone": "America/New_York", "consent": "granted", "debt_ref": "dbt_16"},
+    {"contact_id": "ct_holiday_17", "channel_ref": "ch_17", "timezone": "America/Chicago", "consent": "granted", "debt_ref": "dbt_17"},
+    {"contact_id": "ct_holiday_18", "channel_ref": "ch_18", "timezone": "America/New_York", "consent": "granted", "debt_ref": "dbt_18"}
+  ]
+}

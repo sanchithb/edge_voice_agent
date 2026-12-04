@@ -1,0 +1,62 @@
+# edgecall sample configuration.
+# Every value here is demo policy for a fictional agency, not legal advice.
+# Copy to config/local.toml and pass --config to change it.
+
+[service]
+host = "127.0.0.1"          # loopback only by default; do not expose the demo
+port = 8088
+db_path = "var/edgecall.sqlite3"
+log_path = "var/logs/edgecall.jsonl"
+timezone = "America/New_York"  # used for log timestamps and daily grouping
+policy_version = "policy-2026.11.2"
+agency_name = "Larkspur Recovery Services"   # fictional
+neutral_caller_name = "Larkspur"            # outbound greeting name that does not say "debt"
+
+[speech]
+# none       : text only, no speech dependencies (default, no downloads)
+# vosk       : streaming Vosk ASR, model loaded once at startup
+# whispercpp : whisper.cpp CLI as a subprocess (optional benchmark backend)
+asr_backend = "none"
+vosk_model = "models/vosk-model-small-en-us-0.15"
+whisper_cli = "whisper-cli"
+whisper_model = "models/ggml-tiny.en-q5_1.bin"
+asr_threads = 2
+max_active_audio_sessions = 1
+min_asr_confidence = 0.55
+# Response audio. "cache" serves prebuilt WAVs only; the others can also render
+# on a cache miss.  sapi is a Windows-host convenience, piper/espeak-ng are the Pi options.
+tts_backend = "none"         # none | cache | piper | espeak-ng | sapi
+piper_bin = "piper"
+piper_voice = "models/piper/en_US-ryan-medium.onnx"
+prompt_cache_dir = "var/prompts"
+
+[audio]
+sample_rate = 16000
+frame_ms = 20
+preroll_ms = 240
+endpoint_silence_ms = 640
+min_utterance_ms = 200
+max_utterance_ms = 8000
+max_queued_ms = 16000
+energy_threshold_dbfs = -38.0
+
+[intent]
+min_score = 0.6
+min_confidence = 0.55
+ngram_model = ""             # e.g. artifacts/intent-ngram.json; empty = rules only
+
+[handoff]
+agents_available = 2
+max_waiting = 3
+simulated_handle_seconds = 420
+
+[outbound]
+contact_window_start = "09:00"   # recipient local time; stricter than 8am-9pm
+contact_window_end = "20:00"
+max_attempts_per_7_days = 3      # contact-center cap, below Reg F's 7-in-7 presumption
+recent_conversation_days = 7
+duplicate_window_minutes = 120
+holiday_holds = ["2026-11-26", "2026-12-25", "2027-01-01"]
+dispatch_delay_seconds = 45
+dial_timeout_seconds = 20
+voicemail_enabled = false         # demo never leaves voicemail
