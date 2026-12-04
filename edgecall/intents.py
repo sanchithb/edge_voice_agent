@@ -60,6 +60,7 @@ RULES: dict[str, list[Rule]] = {
         _r(r"\b(got|received|get|have|getting) (a|this|that|your|some|an?) ?(\w+ )?(letter|notice|mail|bill)\b"),
         _r(r"\bwhat (is|was) (this|that|the) (letter|notice)\b"),
         _r(r"\b(collection|debt) (notice|letter)\b"),
+        _r(r"\b(letter|notice) (i|we) (got|received|just got)\b"),
         _r(r"\bwhat does (this|the|my) (letter|notice) mean\b"),
         _r(r"\b(letter|notice)\b", 0.4),
     ],
